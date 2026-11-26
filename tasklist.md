@@ -1,5 +1,27 @@
 # Tasklist — tryggleik og opprydding
 
+## Final status — 2026-11-26
+
+- [x] SPFx **1.24.2** maintenance and dependency fixes completed and pushed to `main`.
+- [x] Production build and packaging passed locally and in GitHub Actions.
+  Package: [`sharepoint/solution/pol-menu.sppkg`](sharepoint/solution/pol-menu.sppkg).
+  SHA-256: `3aace03be9db198419f60cec9fa9e0ea9945b8b3a07718ddb775bd47aefcbbee`.
+- [x] 46 automated tests and 13 local Chrome checks passed; packaged bundle and
+  localization verified. Application assets unchanged by the dependency follow-up.
+- [x] Both npm audits and the metadata-only security scan returned zero findings.
+- [x] GitHub reports zero open Dependabot alerts; rechecked for this status update.
+- [x] Fix commit `27a96f9` and evidence commit `0eb8d8e` pushed.
+  [Latest completed CI run](https://github.com/paalolav/pol-menu/actions/runs/45899559220)
+  passed on `0eb8d8eefff50d1b77d979fdf9797dd3034efadb`.
+- [ ] Run SharePoint tenant smoke tests, including the custom-script permission gate.
+- [ ] Review administrator/source-file permissions and authored CSS/resources before deployment.
+- [ ] Reassess the documented custom build-tool overrides during the next rig upgrade.
+
+**SHIP for the verified maintenance fix; REVIEW before tenant deployment.**
+No SharePoint deployment or tenant validation has been performed. Earlier sections
+are dated historical evidence; this summary records the final verified status.
+
+
 ## Dependabot remediation follow-up — 2026-11-26
 
 This section supersedes the residual dependency findings in the maintenance review
