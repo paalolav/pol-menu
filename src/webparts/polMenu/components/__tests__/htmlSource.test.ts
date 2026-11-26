@@ -8,7 +8,7 @@ import {
 describe('HTML source security controls', () => {
   describe('source allow-list', () => {
     test('normalizes hostnames and origins without widening invalid entries', () => {
-      expect(parseAllowedHosts('cdn.example.com, https://assets.example.com/path, :bad')).toEqual([
+      expect(parseAllowedHosts('cdn.example.com, https://assets.example.com, https://invalid.example/path, :bad')).toEqual([
         'https://cdn.example.com',
         'https://assets.example.com'
       ]);

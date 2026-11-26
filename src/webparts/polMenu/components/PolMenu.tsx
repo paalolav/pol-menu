@@ -54,11 +54,12 @@ export default class PolMenu extends React.Component<IPolMenuProps, IPolMenuStat
     // Cancel any in-flight request so a slow earlier response cannot overwrite
     // the content of a newer one, and so nothing calls setState after unmount.
     this.abortPendingRequest();
+    // Old markup (including global styles) must not outlive its source policy.
+    this.setState({ htmlContent: '', error: '' });
 
     const { htmlFilePath, pageOrigin, allowedHosts } = this.props;
 
     if (!htmlFilePath) {
-      this.setState({ htmlContent: '', error: '' });
       return;
     }
 

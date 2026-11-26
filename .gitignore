@@ -35,4 +35,6 @@ obj
 *.scss.ts
 # Heft build output
 lib-commonjs
+lib-dts
+lib-esm
 sharepoint

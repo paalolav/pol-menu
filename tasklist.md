@@ -1,5 +1,237 @@
 # Tasklist — tryggleik og opprydding
 
+## Maintenance review — 2026-11-26
+
+Local maintenance supersedes the historical status below. No commit, push, deployment,
+source/report upload, credential access, or tenant validation was authorized or performed.
+
+### Scope and baseline
+
+- Started at `42793d4bfb5b7c75ed525426ae41385fa746ae0b`, clean working tree.
+- Reviewed all application sources, manifest, localization, packaging/build configuration,
+  README, lockfile and this historical task list. No project AGENTS.md or CI workflows
+  exist in this checkout; session instructions and `~/infra/TOOLS.md` apply.
+- This solution is a React web part, not an application customizer. Placeholder disposal,
+  placeholder event subscriptions and a standalone CSS-loader lifecycle are not applicable.
+  Reviewed React root ownership, property rerenders, request cancellation and unmount instead.
+- Read code-review, security-review (JavaScript/XSS/supply-chain/logging), scan skill and
+  metadata-only scanner runbook. No Sonar upload or cloud fallback.
+- Initial tools: Node 22.23.4, npm 10.9.9; final toolchain: Node 26.13.1, npm 11.20.0,
+  TypeScript 5.8.3, Heft 1.3.2, ESLint 9.37.0.
+- Scanner 1.2.1; Gitleaks 8.30.1; TruffleHog 3.100.1; Syft 1.57.2; Grype 0.122.1;
+  Checkov 3.3.29 and Hadolint 2.15.1 available (no applicable IaC/Docker files).
+  Opengrep installation path identifies 1.33.1; standalone version probe failed because
+  its default log location is sandbox-protected. The wrapper uses temporary state and ran.
+
+### Changes and compatibility evidence
+
+- All Microsoft SPFx packages aligned to **1.24.2**. Checked npm public `latest` tags for
+  generator-sharepoint and sp-core-library on 2026-11-26; both return 1.24.2.
+  [Microsoft release notes](https://github.com/SharePoint/sp-dev-docs/blob/main/docs/spfx/release-1.24.2.md)
+  confirm the November 20 maintenance release and unchanged 1.24 platform requirements.
+  [Compatibility](https://learn.microsoft.com/en-us/sharepoint/dev/spfx/compatibility) and
+  [1.24 release notes](https://learn.microsoft.com/en-us/sharepoint/dev/spfx/release-1.24.0)
+  support Node 22/24/26, TypeScript through 5.8 and exact React 18.3.1. The compatibility
+  table still names 1.24.1; the newer release notes explicitly retain those requirements.
+- Inspected the published `@microsoft/generator-sharepoint@1.24.2` tarball, including
+  `lib/common/dependencies.json`, Heft package scripts, React root template and tsconfig.
+  Adopted its React root creation/disposal pattern and watch exclusions. Updated `.yo-rc.json`
+  and `.nvmrc`; solution/component/feature IDs and all release/package versions preserved.
+- Updated DOMPurify 3.4.13 → 3.5.0, tslib 2.3.1 → 2.9.1, css-loader to 7.1.5, webpack
+  environment types to 1.18.8, React types to 18.3.32/18.3.7, and compatible transitives
+  through `npm update`. React/React DOM remain exactly 18.3.1, below latest 19.3.1;
+  TypeScript 5.8.3 remains below 7.0.2 per Microsoft compatibility. Heft 1.3.2 (latest 1.3.5),
+  ESLint 9.37.0 (latest 10.15.0; latest 9.x 9.39.5), hooks plugin 5.2.0 (latest 7.1.1)
+  retain the official rig/config versions. No compatibility claim is made for independent
+  upgrades of those coupled build packages. React types stay on major 18, not latest 19.
+- Removed the obsolete Heft override and npm-ineffective `resolutions`. Adopted only
+  Microsoft generator overrides: qs >=6.15.2, serialize-javascript ^7.1.3, uuid >=11.1.1.
+  No audit-force upgrade, unsupported major override or SPFx downgrade.
+- Added persistent Jest/jsdom tests and configuration. Regression tests first reproduced
+  16 URL validation failures, then stale CSS during source-policy changes, then three
+  additional ambiguous URL forms. Fixed credential/HTTP response validation, allow-list
+  entries with paths/query/fragment/userinfo, repaired URL forms, and malformed-URL error
+  text that echoed query secrets. Clearing old markup/styles now happens immediately on
+  source/policy changes. Abort guards already correctly ignored late responses and unmount.
+- `npm run build` now follows the generator: clean production build/lint/tests plus package.
+  Added `npm start`; retained existing serve/build:ship/package aliases.
+
+### Security triage
+
+Initial `npm audit --json`: exit 1, **48 packages** (2 critical, 10 high, 32 moderate, 4 low).
+Initial `npm audit --omit=dev --json`: exit 1, DOMPurify (low) and fast-uri (high).
+Historical zero-runtime and nine-total results below are not current evidence.
+
+After compatible refresh: full audit exit 1, **23 moderate packages**, representing
+**two underlying advisories**; production-only audit exit 0, zero findings.
+The removed critical/high paths included proxy-addr, shell-quote, body-parser, brace-expansion,
+compression, fast-uri, follow-redirects, js-yaml, launch-editor, node-forge, source-map-js and
+svgo. DOMPurify is bundled runtime code; update removes its five low advisories even though
+several concerned options this application does not enable (IN_PLACE/XHTML/SAFE_FOR_TEMPLATES).
+fast-uri was reachable in the dependency graph through SPFx module interfaces / AJV schema
+validation; the application itself uses the browser URL API. It is now 3.1.9.
+
+| Residual | Path/exposure | Assessment and action |
+| --- | --- | --- |
+| [glob GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), moderate | SPFx rig → Heft Jest → Jest reporters/config/runtime → glob 10.5.0 | Cancellation can leave filesystem traversal running. No production glob API or untrusted request-to-pattern path here. Fix 14.0.2 is outside parents' ranges; await supported upstream update. |
+| [minimatch GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), moderate | API Extractor and TypeScript ESLint → 10.2.3; Jest glob → 9.0.9 | Attacker-supplied patterns can amplify CPU/memory. Local build/test config controls patterns; hostile source/config still requires an isolated build environment. Fix 11.0.1 is outside parent ranges; no global major override. |
+| [Dart CVE-2026-27704 / GHSA-q739-79rh-vmvp](https://github.com/dart-lang/sdk/security/advisories/GHSA-q739-79rh-vmvp) | Rig → heft-sass-plugin 1.5.0 → sass-embedded ~1.85.1 → Darwin ARM64 Dart 3.7.0 | Grype rates high; vendor rates low. Advisory is `dart pub` archive extraction, fixed in SDK 3.11.0. This build launches Dart with `sass.snapshot`, not pub, and does not extract pub packages. No demonstrated exploit path here; retain metadata finding and track a supported Sass plugin update. Not shipped in the web-part bundle. |
+
+Initial `scan-repo --json .`: exit 1, 16 findings (6 high, 3 medium, 7 low): Dart,
+fast-uri and DOMPurify. No Opengrep/Gitleaks findings; TruffleHog verified counts 0
+for both history and worktree. Raw secret reports were never opened.
+
+Code review found no confirmed arbitrary script execution after HTML sanitization.
+The URL check gates the initial request and final rendered response, not intermediate
+redirect requests, CSS contents/imports/resources, or administrator permissions. External
+HTML remains explicitly supported via allowedHosts and CORS; same-origin fetch credentials
+are retained. Preserved CSS has global scope and can obscure UI or request resources.
+This is a trusted-author feature, not a CSS sandbox. No application logging exists;
+validation no longer echoes malformed source URLs. CSS/resource load errors are browser
+behavior, not covered by the HTML fetch error state.
+
+### Verification and remaining actions
+
+Tested state: starting revision plus the local maintenance diff and three new test files
+and Jest config; no unrelated work existed or was changed. Lockfile SHA-256:
+`2ce5a44fbc042becd2ebae37cf151e98a5b20747c72d31ec2dab7bfc2bfc700c`.
+[Node distribution metadata](https://nodejs.org/dist/index.json) also confirms 26.13.1
+as the latest supported 26.x LTS patch on the date checked.
+
+Commands used Node 26.13.1/npm 11.20.0 after the baseline. npm used
+`npm_config_cache=/tmp/pol-menu-npm-cache`: initial metadata requests failed with EPERM
+on the sandbox-protected default cache and were successfully retried with this temporary
+cache. No ownership/permission changes were made. Logs are local temporary files
+`/tmp/pol-menu-*.log` and safe audit JSON summaries `/tmp/pol-menu-*.json`.
+
+| Command/check | Exit | Result |
+| --- | --- | --- |
+| npm view generator/SPFx dist-tags; generator npm pack | 0 | Stable 1.24.2 and official template inspected; no global install |
+| npm outdated --json | 1 | Expected outdated report; held versions and rationale recorded above |
+| npm install; npm update | 0 each | Manifest upgrade and compatible transitive refresh; no force |
+| npm test before fixes | 1 | 16 URL regressions; subsequent lifecycle test reproduced stale CSS; three additional URL cases also failed before fix |
+| npm ci | 0 | Fresh lockfile install; optional fsevents install-script warning under npm 11, no approval exception added; watch worked |
+| npm test | 0 | 34/34 tests in three suites; compilation and lint clean |
+| npm run build | 0 | Clean production compile/lint, 34/34 tests, and production packaging |
+| npm ls --depth=0 | 0 | All direct dependencies valid and aligned |
+| npm audit --json, repeated after npm ci | 1 | 23 moderate affected packages, two underlying dev-tool advisories; zero high/critical |
+| npm audit --omit=dev --json, repeated after npm ci | 0 | Zero findings |
+| scan-repo --json ., repeated after changes/install | 1 | One high metadata finding: bundled Dart CVE above. No Gitleaks/Opengrep findings; zero TruffleHog verified history/worktree hits. Not a clean overall scan |
+| Python ZIP/package assertions | 0 | ZIP integrity; component ID and custom-script gate; DOMPurify-containing web-part bundle; English localization; tests excluded from bundle |
+| npm start -- --nobrowser | Intentional interrupt, 1 | HTTPS dev server compiled successfully on localhost:4321. No browser launched; tenant placeholder warning expected |
+| Local HTTPS GET + source edit/revert | 0 | Manifest served correct component ID. Temporary rendered-class marker caused webpack rebuild and appeared in served bundle; restoring source rebuilt and removed marker |
+| Server shutdown check | Expected curl 7 | Graceful shutdown logged; no listener remained on 4321. Started verification processes stopped |
+| git diff --check | 0 | No whitespace errors |
+
+Production artifact: `sharepoint/solution/pol-menu.sppkg`, SHA-256
+`381f69d6bb4497b8c963d59956cd815188abff2fa7684cecb5958f1e6bccf594`.
+Contains `pol-menu-web-part_c20bc6f2905e99508ffd.js` (42,242 bytes) and
+`PolMenuWebPartStrings_en-us_42e138b82df68e54c49c0acc959383cf.js` (658 bytes).
+There is no customizer bundle because the manifest declares a WebPart.
+`ReturnIfCustomScriptDisabled="false"` remains present in packaged WebPart XML.
+The watch probe was restored byte-for-byte; it did not change the production package.
+
+There are no repository CI workflows to run actionlint against. At this initial verification,
+no live CI, real-browser, SharePoint workbench, tenant deployment, Teams-host or permission
+validation was performed. The browser follow-up below supersedes the local-browser gap only.
+Jest uses jsdom, mocked fetch and a mocked SPFx host; React mounting is real within jsdom.
+Local HTTPS checks used curl with certificate verification disabled, not browser trust validation.
+Historical GitHub alerts are not a current default-branch audit; no authenticated GitHub
+or tenant access was used. Scanner and npm results cover this local tree only.
+
+- [ ] Run tenant smoke tests in SharePoint and supported Teams hosts, including
+      repeated navigation, property changes, removal/re-addition and React 18 lifecycle.
+- [ ] Verify page/source-file permissions and the custom-script gate in the target tenant;
+      review preserved CSS, imports, resource URLs and redirect behavior with trusted authors.
+- [ ] Track supported Microsoft/Rush Stack updates for glob, minimatch and bundled Dart;
+      keep build inputs trusted and do not apply unsupported global major overrides.
+- [ ] After separately authorized publication, compare current GitHub default-branch alerts
+      with this local evidence and rerun CI. Deployment remains separately authorized work.
+
+### Browser follow-up — 2026-11-26
+
+User requested continuation. Added `scripts/browser-smoke.cjs` and README instructions
+for an optional local browser test. Application sources, dependencies, lockfile and the
+production package are unchanged from the verified state above.
+
+- Used installed Google Chrome **158.0.8127.88**, Playwright Core **1.65.1** installed only
+  under `/tmp/pol-menu-browser`, and Node **26.13.1** for the final run.
+- Tested the **actual production bundle and localization extracted from the `.sppkg`**,
+  SHA-256 `381f69d6bb4497b8c963d59956cd815188abff2fa7684cecb5958f1e6bccf594`.
+  React 18.3.1 runs in the browser; SPFx host/context and property pane controls are stubbed.
+- Two ephemeral loopback HTTPS servers supply HTML/CSS/resource fixtures. Only their
+  origins are allowed through the browser test routing. A newly generated fixture-only
+  certificate is used with browser certificate verification disabled. No existing browser
+  profile, certificate store or credentials are accessed. Browser and servers close in
+  `finally`; the temporary certificate/key directory is removed.
+- `POL_MENU_PLAYWRIGHT_MODULE=/tmp/pol-menu-browser/node_modules/playwright-core node
+  scripts/browser-smoke.cjs`: **exit 0, 13/13 checks passed**, no page exceptions.
+  The first run exited 1 because the test used textContent (which includes style text)
+  instead of visible innerText for a stylesheet-failure assertion; the harness was corrected.
+  No application defect was found in this follow-up.
+
+Verified in real Chrome:
+
+1. A leading stylesheet survives sanitization, renders the menu and affects computed CSS.
+2. Repeated render reuses the root without refetching; title markup is escaped.
+3. Source changes immediately remove old global CSS.
+4. Late responses cannot replace newer content.
+5. Disposal during an observed pending request and subsequent re-mount work.
+6. HTTP 404 displays an error without injecting the error body.
+7. Credential-bearing URLs are rejected before a request.
+8. Script, event-handler, SVG-handler, frame/object/embed/form and legacy CSS payloads
+   are removed or inert; clicking the sanitized javascript link executes no payload.
+9. The browser **does request** an off-list redirect target, but its body is not rendered.
+10. Explicit allowed external origins work with CORS; revoking the allow list clears content.
+11. CSS imports and background-image requests **do reach off-list resource origins**.
+12. A failed imported stylesheet leaves the HTML visible and does not trigger the HTML
+    fetch error state. This is documented behavior, not a successful stylesheet load.
+13. Property-pane validation callbacks reject the malformed URL and host examples.
+
+`scan-repo --quick --json .` after adding the helper: **exit 0**, no code-pattern or
+secret findings; zero verified history/worktree secrets. Quick mode skips dependency
+CVE scanning, so it does not supersede the full-scan Dart finding or the npm advisories
+above. `node --check scripts/browser-smoke.cjs` and `git diff --check`: **exit 0**.
+
+These results narrow the browser uncertainty; they do not validate SharePoint
+loader integration, actual navigation, tenant permissions or Teams hosts. The original
+tenant checklist remains open. The confirmed redirect/resource behavior reinforces
+the need for trusted page/source-file authors and explicit CSS-content review.
+
+**Verdict: REVIEW.** Local build, unit tests, packaging, serving and 13 real-browser checks
+pass. Residual build-tool findings and unperformed tenant/permission checks prevent a
+production SHIP claim. No commit, push, deployment or authenticated service access occurred.
+
+### Publication integration — 2026-11-26
+
+User explicitly authorized committing and pushing to `main`, and checking live
+Dependabot alerts. The first ordinary push was rejected because origin/main had
+advanced to `b6b38da` (including security baseline `1a30ffe`). Fetched and rebased
+the unpublished maintenance commit; no force push or remote-history rewrite.
+
+The incoming sanitizer fix rejects protocol-relative embedded resource/link URLs.
+It is preserved alongside this session's URL/credential validation. The six incoming
+regression tests are retained; their old path-bearing allowed-host example was
+updated to assert the new strict origin-only policy. Duplicate ignore entries removed.
+The fetched branch also supplies Dependabot configuration and a Security workflow,
+which were absent from the original local revision. CI now reads Node from `.nvmrc`
+and uses `npm run build`. Existing SHA-pinned actions, read-only permissions and
+secret-scan behavior are retained. `actionlint`: exit 0.
+
+Post-resolution `npm run build` and `npm test`: exit 0, **40/40 tests**, clean
+TypeScript/lint, production package built. Browser smoke: exit 0, **13/13 checks**,
+including the retained protocol-relative URL rejection. ZIP/package assertions pass.
+New production package SHA-256: `10991e32ff45f14e8c15a01446c937b6ce50f027e29b0b5b954afb750eb00a0e`.
+The earlier package hashes describe the pre-rebase evidence, not this artifact.
+
+Live GitHub Dependabot before the successful push: **35 open alerts** (1 critical,
+13 high, 12 medium, 9 low). Compared every vulnerable range against every matching
+package version in the new lockfile: **none remains affected**. This predicts closures;
+it is not a claim that GitHub has already processed the push. The separate npm
+glob/minimatch and bundled-Dart findings remain as documented above.
+
+## Historical evidence — August 2026
+
 Status 2026-08-30: tryggleikskampanjen er squash-merga via PR #11 til `main`
 (`1a30ffe`). SPFx 1.23.2 / React 17 / TypeScript 5.8 /
 Node 22 / Heft, seks repository-testar, produksjonsaudit 0 og GitHub Actions er grøne.
