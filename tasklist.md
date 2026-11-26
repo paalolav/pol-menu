@@ -64,8 +64,11 @@ its rebuild; no successful served-restoration claim is made for this follow-up.
 
 Remaining actions:
 
-1. Confirm GitHub CI and Dependabot processing of the follow-up push; local zero
-   findings are distinct from default-branch alert status.
+1. Completed: pushed `27a96f90f653097f4bb65d587e8b8df273ccd377` to main.
+   [GitHub Actions run 45899397471](https://github.com/paalolav/pol-menu/actions/runs/45899397471)
+   passed all steps. GitHub marked alert #122 fixed at 2026-11-26 21:37:48 UTC;
+   a subsequent API query returned **zero open Dependabot alerts**. This confirms
+   default-branch processing separately from the local audits.
 2. Keep these contract tests when updating the rig; remove custom overrides once
    upstream dependencies provide compatible patched versions.
 3. Complete tenant smoke tests and administrator permission/CSS-content reviews
