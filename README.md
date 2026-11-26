@@ -105,12 +105,20 @@ page editing and source-file permissions to trusted authors, and review their CS
 and resources before deployment. Tenant permission checks and real-browser smoke
 tests remain required; see [tasklist.md](tasklist.md).
 
-Build dependencies follow the official 1.24.2 generator: React is exactly 18.3.1;
+The primary build dependencies follow the official 1.24.2 generator: React is exactly 18.3.1;
 TypeScript stays on supported 5.8; Heft 1.3.2, ESLint 9.37.0 and hooks plugin 5.2.0
 match the rig/config. Newer major versions are not implicitly compatible. React
 types use the latest 18.x versions. The old Heft override and ineffective npm
 `resolutions` entry were removed. The `qs`, `serialize-javascript` and `uuid`
 overrides come from Microsoft's 1.24.2 generator metadata, not audit-force guesses.
+Additional scoped security overrides replace minimatch with 11.0.9 only for
+API Extractor and typescript-estree, modern glob with 14.0.6 for Jest, and
+sass-embedded with 1.108.2 for the Heft Sass plugin. These are custom, locally
+verified replacements, not Microsoft's generator pins. Legacy glob/minimatch
+remain unchanged: minimatch 11 removes APIs required by glob 10. The retained
+consumer APIs are exercised by `npm run test:build-deps`, also run by `npm test`
+and `npm run build`. Reassess these overrides when upgrading the rig; see the
+dated compatibility and security evidence in [tasklist.md](tasklist.md).
 Solution, feature, component IDs and release/package versions are unchanged.
 
 ## Optional local browser smoke test

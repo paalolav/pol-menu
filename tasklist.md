@@ -1,5 +1,80 @@
 # Tasklist — tryggleik og opprydding
 
+## Dependabot remediation follow-up — 2026-11-26
+
+This section supersedes the residual dependency findings in the maintenance review
+below. The user explicitly authorized committing and pushing to `main` in this
+session. Baseline: `b53f84fb5e4fae25c631b27c8678c35d8c8c338f`, initially clean.
+That revision passed GitHub Actions run 45890522753. GitHub subsequently closed the
+35 stale alerts automatically; one current alert remained: #122, minimatch,
+GHSA-g3hv-75wg-m249 (moderate, development dependency).
+
+### Scoped replacements and compatibility evidence
+
+- API Extractor and typescript-estree now resolve minimatch **11.0.9**. Inspected
+  their installed callers: both use the retained named `minimatch()` function,
+  with default options or `{dot: true}`. A blanket override would be unsafe:
+  [minimatch 11's changelog](https://github.com/isaacs/minimatch/blob/main/changelog.md)
+  removes internals used by glob 10. Legacy minimatch 3 remains untouched.
+- Modern glob (>=9 and <14.0.2) resolves to **14.0.6**, which declares minimatch 11
+  itself. Jest uses `glob.glob.sync`; regression contracts exercise that exact
+  API, nested discovery, and aborted traversal. Legacy glob 7 remains untouched.
+  This also removes [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4).
+- Heft Sass resolves sass-embedded **1.108.2**, replacing the bundled Dart 3.7.0
+  finding CVE-2026-27704. The plugin uses the documented
+  [initAsyncCompiler/compileStringAsync/dispose API](https://sass-lang.com/documentation/js-api/functions/initasynccompiler/).
+  The contract exercises Sass modules, compilation and compiler disposal.
+- These are custom, tested build-tool overrides, **not Microsoft generator pins
+  or a claim of official Microsoft certification**. Primary SPFx, React,
+  TypeScript, Heft and ESLint versions remain aligned with the official rig.
+  Existing generator-provided qs, serialize-javascript and uuid overrides remain.
+  Checked npm stable metadata and upstream documentation on 2026-11-26.
+- Added six Node contract tests to `npm test` and `npm run build`. Before changing
+  dependencies, both pattern-expansion budget regressions failed (4 passed,
+  2 failed); after replacement all six pass. They reproduce the bounded failure
+  underlying [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+  without allocating an unbounded attack payload.
+
+### Verification of this working tree
+
+Node 26.13.1 / npm 11.20.0. Commands were run against the baseline plus this
+follow-up diff; release versions, IDs and application source are unchanged.
+
+| Command/check | Exit | Result |
+| --- | --- | --- |
+| npm ci | 0 | Fresh lockfile installation |
+| npm test | 0 | 6 dependency contracts + 40 Jest tests |
+| npm run build | 0 | Same 46 tests; production packaging successful |
+| npm run lint; npm ls --depth=0 | 0 each | Clean lint and resolved dependency tree |
+| npm audit --json | 0 | Zero findings, including development dependencies |
+| npm audit --omit=dev --json | 0 | Zero production findings |
+| scan-repo --json . | 0 | Zero findings; no secret/SAST/CVE findings; no applicable C#/IaC/Docker inputs |
+| Chrome packaged-bundle smoke test | 0 | All 13 checks; Chrome 158.0.8127.88; no tenant access |
+| Production asset comparison | 0 | All six ClientSideAssets entries byte-identical to baseline, including JS and localization |
+| npm start -- --nobrowser | Interrupted after verification | HTTPS server compiled; temporary SCSS edit compiled and appeared in served bundle |
+| Watch cleanup | 0 / expected curl 7 | SCSS restored byte-for-byte; server shut down; port 4321 closed |
+| actionlint; git diff --check | 0 each | Passed |
+
+Production package SHA-256: `3aace03be9db198419f60cec9fa9e0ea9945b8b3a07718ddb775bd47aefcbbee`.
+An initial `npm ls` and scanner attempt overlapped `npm ci` removing node_modules
+(exit 1 and 2 respectively); those incomplete checks were discarded and repeated
+successfully after installation. Immediate watch probes initially read the previous
+bundle; a later request confirmed the rebuilt CSS. The restoration probe preceded
+its rebuild; no successful served-restoration claim is made for this follow-up.
+
+Remaining actions:
+
+1. Confirm GitHub CI and Dependabot processing of the follow-up push; local zero
+   findings are distinct from default-branch alert status.
+2. Keep these contract tests when updating the rig; remove custom overrides once
+   upstream dependencies provide compatible patched versions.
+3. Complete tenant smoke tests and administrator permission/CSS-content reviews
+   before deployment. No tenant validation or deployment was performed.
+
+Verdict: **SHIP for the locally verified dependency fix; REVIEW for deployment**
+until tenant and author/CSS permission checks are completed.
+
+
 ## Maintenance review — 2026-11-26
 
 Local maintenance supersedes the historical status below. No commit, push, deployment,
