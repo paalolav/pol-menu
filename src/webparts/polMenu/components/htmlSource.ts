@@ -6,6 +6,10 @@ import DOMPurify from 'dompurify';
  */
 const ALLOWED_URI_REGEXP: RegExp = /^(?:(?:https?|mailto|tel):|#|\/(?!\/))/i;
 
+// Reject forms the URL parser silently repairs, before canonicalizing origins.
+// eslint-disable-next-line no-control-regex -- Reject embedded ASCII control characters in URLs.
+const AMBIGUOUS_URL: RegExp = /[\\\u0000-\u0020\u007f]|^https?:(?!\/\/[^/])/i;
+
 /**
  * CSS constructs that have historically been able to execute script. Every
  * current browser ignores them, but DOMPurify does not inspect CSS and the
@@ -48,9 +52,17 @@ export function parseAllowedHosts(allowedHosts: string | undefined): string[] {
     .map(entry => entry.trim())
     .filter(entry => entry.length > 0)
     .map(entry => {
+      if (AMBIGUOUS_URL.test(entry) || entry.charAt(0) === '/') {
+        return '';
+      }
       const withScheme = /^https?:\/\//i.test(entry) ? entry : `https://${entry}`;
       try {
-        return new URL(withScheme).origin;
+        const url = new URL(withScheme);
+        if (url.protocol !== 'https:' || url.username || url.password ||
+          url.pathname !== '/' || url.search || url.hash || /[?#@]/.test(entry)) {
+          return '';
+        }
+        return url.origin;
       } catch {
         // Unparseable entries can never match an origin, so drop them here
         // rather than letting them silently widen the allow list.
@@ -68,6 +80,9 @@ export function permittedOrigins(pageOrigin: string, allowedHosts: string | unde
   let base: URL;
   try {
     base = new URL(pageOrigin);
+    if (base.protocol !== 'https:' || base.username || base.password) {
+      throw new Error();
+    }
   } catch {
     throw new Error('Could not determine the current site origin.');
   }
@@ -94,13 +109,21 @@ export function resolveAllowedUrl(
     throw new Error('No HTML file URL is configured.');
   }
 
+  if (AMBIGUOUS_URL.test(trimmed)) {
+    throw new Error('The HTML file URL is not valid.');
+  }
+
   const permitted = permittedOrigins(pageOrigin, allowedHosts);
 
   let resolved: URL;
   try {
     resolved = new URL(trimmed, permitted[0]);
   } catch {
-    throw new Error(`"${trimmed}" is not a valid URL.`);
+    throw new Error('The HTML file URL is not valid.');
+  }
+
+  if (resolved.username || resolved.password) {
+    throw new Error('HTML file URLs must not contain credentials.');
   }
 
   if (resolved.protocol !== 'https:') {
@@ -127,12 +150,15 @@ export function assertAllowedResponseOrigin(
   allowedHosts: string | undefined
 ): void {
   if (!responseUrl) {
-    return;
+    throw new Error('The server returned an unreadable URL.');
   }
 
   let actual: URL;
   try {
     actual = new URL(responseUrl);
+    if (actual.protocol !== 'https:' || actual.username || actual.password || AMBIGUOUS_URL.test(responseUrl)) {
+      throw new Error();
+    }
   } catch {
     throw new Error('The server returned an unreadable URL.');
   }
